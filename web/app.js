@@ -407,4 +407,46 @@ form.addEventListener("submit", async (e) => {
       verdict = counts.NIGHT > counts.ANY ? "NIGHT" : "ANY";
       title = verdict === "NIGHT" ? "Night trip — sit anywhere" : "Sun ahead/behind — sit anywhere";
     } else if (counts.LEFT === counts.RIGHT) {
-      verdict = "
+     verdict = "TIE";
+      title = "It's a tie!";
+      sub = "Both sides get equal sun exposure along this route.";
+    } else if (counts.LEFT > counts.RIGHT) {
+      verdict = "LEFT";
+      title = "Sit on the LEFT";
+      sub = `Shaded for ${pct("LEFT")}% of the route (sun is mostly on the right).`;
+    } else {
+      verdict = "RIGHT";
+      title = "Sit on the RIGHT";
+      sub = `Shaded for ${pct("RIGHT")}% of the route (sun is mostly on the left).`;
+    }
+
+    document.getElementById("verdict-title").textContent = title;
+    document.getElementById("verdict-sub").textContent = sub;
+    updateDiagram(verdict);
+
+    document.getElementById("stats-bar").innerHTML = `
+      <div class="stat-pill"><strong style="color:${COLORS.LEFT}">${pct("LEFT")}%</strong><span>Left</span></div>
+      <div class="stat-pill"><strong style="color:${COLORS.RIGHT}">${pct("RIGHT")}%</strong><span>Right</span></div>
+      <div class="stat-pill"><strong style="color:${COLORS.ANY}">${pct("ANY")}%</strong><span>Any</span></div>
+      <div class="stat-pill"><strong style="color:${COLORS.NIGHT}">${pct("NIGHT")}%</strong><span>Night</span></div>
+    `;
+
+    const overallDir = bearing(start.lat, start.lon, end.lat, end.lon);
+    document.getElementById("route-meta").textContent =
+      `${route.distanceKm.toFixed(0)} km · ~${durationHours.toFixed(1)} hrs · General heading ${Math.round(overallDir)}° (${compassLabel(overallDir)})`;
+
+    document.getElementById("timeline-list").innerHTML = timeline
+      .map(
+        (t) =>
+          `<li><span>${t.time} (${t.dir})</span><strong style="color:${COLORS[t.side]}">${t.side}</strong></li>`
+      )
+      .join("");
+
+    resultCard.classList.remove("hidden");
+    setStatus("");
+  } catch (err) {
+    setStatus(err.message || "Something went wrong.", true);
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
