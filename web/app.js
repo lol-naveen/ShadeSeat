@@ -16,9 +16,9 @@ dateInput.value = new Date().toISOString().slice(0, 10);
 
 // Initialize Leaflet map (centered on India)
 const map = L.map("map").setView([24.5, 76.5], 5);
-L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-  attribution: "&copy; OpenStreetMap &copy; CARTO",
-  maxZoom: 18,
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "&copy; OpenStreetMap contributors",
+  maxZoom: 19,
 }).addTo(map);
 
 const routeLayer = L.layerGroup().addTo(map);
