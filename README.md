@@ -48,6 +48,11 @@ ShadeSeat/
 ├── requirements.txt     # Python dependencies
 ├── LICENSE
 └── README.md
+```
+
+
+
+
 ## 👤 Author
 
 **Naveen** — B.Tech EE, NSUT  
