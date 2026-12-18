@@ -48,3 +48,7 @@ ShadeSeat/
 ├── requirements.txt     # Python dependencies
 ├── LICENSE
 └── README.md
+## 👤 Author
+
+**Naveen** — B.Tech EE, NSUT  
+[GitHub](https://github.com/lol-naveen) · [LinkedIn](https://www.linkedin.com/in/naveeeenn/) · [Live App](https://shadeseat.pages.dev)
