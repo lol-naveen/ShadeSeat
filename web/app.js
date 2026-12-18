@@ -20,9 +20,9 @@ timeInput.value = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
 
 // Initialize Leaflet map (centered on India until user location loads)
 const map = L.map("map").setView([24.5, 76.5], 5);
-L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
   attribution: "Tiles &copy; Esri",
-  maxZoom: 16,
+  maxZoom: 19,
 }).addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
 
