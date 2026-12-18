@@ -356,3 +356,6 @@ button[type="submit"]:disabled {
   color: var(--muted);
   margin-top: 2px;
 }
+.leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(85%);
+}
