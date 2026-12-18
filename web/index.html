@@ -25,20 +25,17 @@
     </header>
 
     <main class="layout">
-      <footer class="credit">
-  Built by <a href="https://github.com/lol-naveen" target="_blank" rel="noopener">Naveen </a>
-</footer>
       <aside class="panel">
         <form id="trip-form" autocomplete="off">
           <div class="field">
-  <label for="origin">Start location</label>
-  <input id="origin" type="text" placeholder="Your location (or enter a city)" required />
-</div>
+            <label for="origin">Start location</label>
+            <input id="origin" type="text" placeholder="Your location (or enter a city)" required />
+          </div>
 
-<div class="field">
-  <label for="destination">Destination</label>
-  <input id="destination" type="text" placeholder="Enter destination" required />
-</div>
+          <div class="field">
+            <label for="destination">Destination</label>
+            <input id="destination" type="text" placeholder="Enter destination" required />
+          </div>
 
           <div class="row-2">
             <div class="field">
@@ -47,7 +44,7 @@
             </div>
             <div class="field">
               <label for="time">Departure time</label>
-              <input id="time" type="time" value="13:00" required />
+              <input id="time" type="time" required />
             </div>
           </div>
 
@@ -125,6 +122,10 @@
             <ul id="timeline-list" class="timeline-list"></ul>
           </details>
         </section>
+
+        <footer class="credit">
+          Built by <a href="https://github.com/lol-naveen" target="_blank" rel="noopener">Naveen</a>
+        </footer>
       </aside>
 
       <section class="map-wrap">
