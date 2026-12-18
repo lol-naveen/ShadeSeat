@@ -10,9 +10,13 @@ const COMPASS = [
   "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
 ];
 
-// Default date input to today
+// Default date & time to user's current local date and time
 const dateInput = document.getElementById("date");
-dateInput.value = new Date().toISOString().slice(0, 10);
+const timeInput = document.getElementById("time");
+const now = new Date();
+const pad2 = (n) => String(n).padStart(2, "0");
+dateInput.value = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+timeInput.value = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
 
 // Initialize Leaflet map (centered on India until user location loads)
 const map = L.map("map").setView([24.5, 76.5], 5);
@@ -23,18 +27,50 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 
 const routeLayer = L.layerGroup().addTo(map);
 
-// Auto-detect user's live location and focus the map there
+// Auto-detect user's live location & reverse-geocode to place name (e.g. "Dwarka, Delhi")
 let userCoords = null;
+let detectedLabel = "";
 let userMarker = null;
 const originInput = document.getElementById("origin");
 
+async function reverseGeocode(lat, lon) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1`;
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!res.ok) return "Your location";
+    const data = await res.json();
+    const addr = data.address || {};
+    const area =
+      addr.suburb ||
+      addr.neighbourhood ||
+      addr.city_district ||
+      addr.town ||
+      addr.village ||
+      addr.county ||
+      "";
+    const city = addr.city || addr.state_district || addr.state || "";
+    const parts = [area, city].filter((p, i, arr) => p && arr.indexOf(p) === i);
+    return parts.length ? parts.join(", ") : (data.display_name || "Your location").split(",").slice(0, 2).join(", ").trim();
+  } catch {
+    return "Your location";
+  }
+}
+
 if ("geolocation" in navigator) {
+  originInput.placeholder = "Detecting your location…";
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
+    async (pos) => {
       const { latitude, longitude } = pos.coords;
-      userCoords = { lat: latitude, lon: longitude, name: "Your location" };
-      originInput.value = "Your location";
       map.setView([latitude, longitude], 13);
+
+      const label = await reverseGeocode(latitude, longitude);
+      detectedLabel = label;
+      userCoords = { lat: latitude, lon: longitude, name: label };
+
+      // Only auto-fill if the user hasn't started typing manually
+      if (!originInput.value.trim()) {
+        originInput.value = label;
+      }
 
       if (userMarker) map.removeLayer(userMarker);
       userMarker = L.circleMarker([latitude, longitude], {
@@ -43,11 +79,10 @@ if ("geolocation" in navigator) {
         fillColor: "#38bdf8",
         fillOpacity: 1,
       })
-        .bindPopup("<b>Your location</b>")
+        .bindPopup(`<b>${label}</b>`)
         .addTo(map);
     },
     () => {
-      // If permission denied, leave field blank for manual entry
       originInput.placeholder = "Enter start location";
     },
     { enableHighAccuracy: true, timeout: 10000 }
@@ -89,12 +124,11 @@ function seatSide(lat, lon, travelDir, dateObj) {
   const sunPos = SunCalc.getPosition(dateObj, lat, lon);
   if (sunPos.altitude <= 0) return "NIGHT";
 
-  // SunCalc azimuth is from South clockwise; convert to compass bearing (North = 0, East = 90)
   const sunAz = (toDeg(sunPos.azimuth) + 180 + 360) % 360;
   const diff = (sunAz - travelDir + 360) % 360;
 
   if (diff < 20 || diff > 340 || Math.abs(diff - 180) < 20) return "ANY";
-  return diff < 180 ? "LEFT" : "RIGHT"; // sun on right -> sit left
+  return diff < 180 ? "LEFT" : "RIGHT";
 }
 
 function buildUtcDate(dateStr, timeStr, offsetMinutes) {
@@ -138,3 +172,153 @@ async function fetchRoute(start, end) {
     distanceKm: route.distance / 1000,
     durationHours: route.duration / 3600,
   };
+}
+
+function updateDiagram(verdict) {
+  const leftSeat = document.getElementById("side-left");
+  const rightSeat = document.getElementById("side-right");
+  const sunLeft = document.getElementById("sun-left");
+  const sunRight = document.getElementById("sun-right");
+
+  leftSeat.setAttribute("fill", "#334155");
+  rightSeat.setAttribute("fill", "#334155");
+  sunLeft.classList.add("hidden");
+  sunRight.classList.add("hidden");
+
+  if (verdict === "LEFT") {
+    leftSeat.setAttribute("fill", COLORS.LEFT);
+    sunRight.classList.remove("hidden");
+  } else if (verdict === "RIGHT") {
+    rightSeat.setAttribute("fill", COLORS.RIGHT);
+    sunLeft.classList.remove("hidden");
+  } else if (verdict === "TIE") {
+    leftSeat.setAttribute("fill", "#0ea5e9");
+    rightSeat.setAttribute("fill", "#0ea5e9");
+  }
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  submitBtn.disabled = true;
+  resultCard.classList.add("hidden");
+  routeLayer.clearLayers();
+
+  try {
+    const originQuery = originInput.value.trim();
+    const destQuery = document.getElementById("destination").value.trim();
+    const dateStr = dateInput.value;
+    const timeStr = timeInput.value;
+    const offsetMin = Number(document.getElementById("timezone").value);
+    const customDuration = document.getElementById("duration").value;
+
+    setStatus("Looking up locations…");
+    const useCurrent =
+      userCoords &&
+      (originQuery === detectedLabel || originQuery.toLowerCase() === "your location");
+    const [start, end] = await Promise.all([
+      useCurrent ? Promise.resolve(userCoords) : geocode(originQuery),
+      geocode(destQuery),
+    ]);
+
+    setStatus("Fetching real road route via OSRM…");
+    const route = await fetchRoute(start, end);
+    const durationHours = customDuration ? parseFloat(customDuration) : route.durationHours;
+    const departUtc = buildUtcDate(dateStr, timeStr, offsetMin);
+
+    const coords = route.coords;
+    const step = Math.max(1, Math.floor((coords.length - 1) / 120));
+    const sampled = [];
+    for (let i = 0; i < coords.length - 1; i += step) sampled.push(coords[i]);
+    sampled.push(coords[coords.length - 1]);
+
+    const counts = { LEFT: 0, RIGHT: 0, ANY: 0, NIGHT: 0 };
+    const timeline = [];
+
+    for (let i = 0; i < sampled.length - 1; i++) {
+      const a = sampled[i];
+      const b = sampled[i + 1];
+      const frac = i / (sampled.length - 1);
+      const segTime = new Date(departUtc.getTime() + frac * durationHours * 3600 * 1000);
+      const dir = bearing(a[0], a[1], b[0], b[1]);
+      const side = seatSide(a[0], a[1], dir, segTime);
+      counts[side]++;
+
+      L.polyline([a, b], {
+        color: COLORS[side],
+        weight: 5,
+        opacity: 0.9,
+      }).addTo(routeLayer);
+
+      const checkStep = Math.max(1, Math.floor((sampled.length - 1) / 8));
+      if (i % checkStep === 0 || i === sampled.length - 2) {
+        timeline.push({
+          time: formatInOffset(segTime, offsetMin),
+          dir: `${Math.round(dir)}° ${compassLabel(dir)}`,
+          side,
+        });
+      }
+    }
+
+    L.circleMarker([start.lat, start.lon], { radius: 7, color: "#fff", fillColor: "#22c55e", fillOpacity: 1 })
+      .bindPopup(`<b>Start:</b> ${start.name}`)
+      .addTo(routeLayer);
+    L.circleMarker([end.lat, end.lon], { radius: 7, color: "#fff", fillColor: "#ef4444", fillOpacity: 1 })
+      .bindPopup(`<b>End:</b> ${end.name}`)
+      .addTo(routeLayer);
+
+    map.fitBounds(L.latLngBounds(coords).pad(0.12));
+
+    const total = sampled.length - 1;
+    const pct = (k) => Math.round((counts[k] / total) * 100);
+
+    let verdict = "ANY";
+    let title = "Sit anywhere";
+    let sub = "The sun is mostly ahead/behind or it's a night trip.";
+
+    if (counts.LEFT === 0 && counts.RIGHT === 0) {
+      verdict = counts.NIGHT > counts.ANY ? "NIGHT" : "ANY";
+      title = verdict === "NIGHT" ? "Night trip — sit anywhere" : "Sun ahead/behind — sit anywhere";
+    } else if (counts.LEFT === counts.RIGHT) {
+      verdict = "TIE";
+      title = "It's a tie!";
+      sub = "Both sides get equal sun exposure along this route.";
+    } else if (counts.LEFT > counts.RIGHT) {
+      verdict = "LEFT";
+      title = "Sit on the LEFT";
+      sub = `Shaded for ${pct("LEFT")}% of the route (sun is mostly on the right).`;
+    } else {
+      verdict = "RIGHT";
+      title = "Sit on the RIGHT";
+      sub = `Shaded for ${pct("RIGHT")}% of the route (sun is mostly on the left).`;
+    }
+
+    document.getElementById("verdict-title").textContent = title;
+    document.getElementById("verdict-sub").textContent = sub;
+    updateDiagram(verdict);
+
+    document.getElementById("stats-bar").innerHTML = `
+      <div class="stat-pill"><strong style="color:${COLORS.LEFT}">${pct("LEFT")}%</strong><span>Left</span></div>
+      <div class="stat-pill"><strong style="color:${COLORS.RIGHT}">${pct("RIGHT")}%</strong><span>Right</span></div>
+      <div class="stat-pill"><strong style="color:${COLORS.ANY}">${pct("ANY")}%</strong><span>Any</span></div>
+      <div class="stat-pill"><strong style="color:${COLORS.NIGHT}">${pct("NIGHT")}%</strong><span>Night</span></div>
+    `;
+
+    const overallDir = bearing(start.lat, start.lon, end.lat, end.lon);
+    document.getElementById("route-meta").textContent =
+      `${route.distanceKm.toFixed(0)} km · ~${durationHours.toFixed(1)} hrs · General heading ${Math.round(overallDir)}° (${compassLabel(overallDir)})`;
+
+    document.getElementById("timeline-list").innerHTML = timeline
+      .map(
+        (t) =>
+          `<li><span>${t.time} (${t.dir})</span><strong style="color:${COLORS[t.side]}">${t.side}</strong></li>`
+      )
+      .join("");
+
+    resultCard.classList.remove("hidden");
+    setStatus("");
+  } catch (err) {
+    setStatus(err.message || "Something went wrong.", true);
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
