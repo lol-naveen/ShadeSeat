@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShadeSeat — Sun-Side Seat Advisor</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div>
+        <h1>ShadeSeat</h1>
+        <p class="subtitle">Sun-side seat advisor using real road geometry &amp; solar tracking</p>
+      </div>
+      <a class="repo-link" href="https://github.com/lol-naveen/ShadeSeat" target="_blank" rel="noopener">
+        GitHub ↗
+      </a>
+    </header>
+
+    <main class="layout">
+      <aside class="panel">
+        <form id="trip-form" autocomplete="off">
+          <div class="field">
+            <label for="origin">Start location</label>
+            <input id="origin" type="text" placeholder="e.g. Delhi, India" value="Delhi, India" required />
+          </div>
+
+          <div class="field">
+            <label for="destination">Destination</label>
+            <input id="destination" type="text" placeholder="e.g. Bhadra, Rajasthan" value="Bhadra, Rajasthan" required />
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label for="date">Date</label>
+              <input id="date" type="date" required />
+            </div>
+            <div class="field">
+              <label for="time">Departure time</label>
+              <input id="time" type="time" value="13:00" required />
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label for="timezone">Time zone</label>
+              <select id="timezone">
+                <option value="330">IST (UTC+05:30)</option>
+                <option value="0">UTC (UTC+00:00)</option>
+                <option value="60">CET (UTC+01:00)</option>
+                <option value="240">GST (UTC+04:00)</option>
+                <option value="480">SGT / CST (UTC+08:00)</option>
+                <option value="540">JST (UTC+09:00)</option>
+                <option value="-300">EST (UTC-05:00)</option>
+                <option value="-480">PST (UTC-08:00)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="duration">Duration (hrs, optional)</label>
+              <input id="duration" type="number" step="0.25" min="0.25" max="72" placeholder="Auto (OSRM)" />
+            </div>
+          </div>
+
+          <button type="submit" id="submit-btn">Find Shaded Side</button>
+        </form>
+
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+
+        <section id="result-card" class="result-card hidden">
+          <div class="verdict-banner">
+            <span class="verdict-label">Recommendation</span>
+            <h2 id="verdict-title">—</h2>
+            <p id="verdict-sub"></p>
+          </div>
+
+          <div class="diagram-wrap">
+            <div class="diagram-caption">Top-down vehicle view (facing forward ↑)</div>
+            <svg id="seat-diagram" viewBox="0 0 260 150" aria-label="Top-down seat diagram">
+              <!-- Sun icons (toggled by JS) -->
+              <g id="sun-left" class="sun-icon hidden" transform="translate(26, 75)">
+                <circle cx="0" cy="0" r="11" fill="#f59e0b" />
+                <text x="0" y="24" text-anchor="middle" font-size="9" fill="#b45309">SUN</text>
+              </g>
+              <g id="sun-right" class="sun-icon hidden" transform="translate(234, 75)">
+                <circle cx="0" cy="0" r="11" fill="#f59e0b" />
+                <text x="0" y="24" text-anchor="middle" font-size="9" fill="#b45309">SUN</text>
+              </g>
+
+              <!-- Vehicle outline -->
+              <rect x="75" y="18" width="110" height="114" rx="18" fill="#1e293b" stroke="#475569" stroke-width="2" />
+              <!-- Windshield -->
+              <path d="M 88 30 Q 130 22 172 30 L 166 44 Q 130 38 94 44 Z" fill="#94a3b8" opacity="0.5" />
+
+              <!-- Left seats -->
+              <rect id="side-left" x="85" y="52" width="38" height="68" rx="8" fill="#334155" stroke="#475569" stroke-width="1.5" />
+              <text x="104" y="90" text-anchor="middle" font-size="11" font-weight="700" fill="#f8fafc">L</text>
+
+              <!-- Aisle -->
+              <line x1="130" y1="52" x2="130" y2="120" stroke="#475569" stroke-dasharray="3 3" />
+
+              <!-- Right seats -->
+              <rect id="side-right" x="137" y="52" width="38" height="68" rx="8" fill="#334155" stroke="#475569" stroke-width="1.5" />
+              <text x="156" y="90" text-anchor="middle" font-size="11" font-weight="700" fill="#f8fafc">R</text>
+
+              <!-- Forward arrow -->
+              <text x="130" y="13" text-anchor="middle" font-size="10" fill="#94a3b8">↑ TRAVEL</text>
+            </svg>
+          </div>
+
+          <div class="stats" id="stats-bar"></div>
+          <div class="route-meta" id="route-meta"></div>
+
+          <details class="timeline-details">
+            <summary>Checkpoint breakdown</summary>
+            <ul id="timeline-list" class="timeline-list"></ul>
+          </details>
+        </section>
+      </aside>
+
+      <section class="map-wrap">
+        <div id="map"></div>
+        <div class="legend">
+          <span><i class="dot dot-left"></i> Sit Left</span>
+          <span><i class="dot dot-right"></i> Sit Right</span>
+          <span><i class="dot dot-any"></i> Any (Ahead/Behind)</span>
+          <span><i class="dot dot-night"></i> Night</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
